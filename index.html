@@ -180,6 +180,10 @@ button,input,#stage{-webkit-tap-highlight-color:transparent;touch-action:manipul
           <span id="wordCount2"></span>
           <button type="button" class="link" id="copyTo2">Copiar do Roteiro 1 (Gente → Pessoal)</button>
         </div>
+        <div class="row-meta">
+          <button type="button" class="link" id="shareLink">Copiar link com meus roteiros (para abrir em outro aparelho)</button>
+          <span id="linkMsg"></span>
+        </div>
       </section>
 
       <section class="grid">
@@ -302,6 +306,9 @@ function fmtTotal(sec){
 function fmtMS(sec){var m=Math.floor(sec/60),s=sec%60;return m>0?m+' min'+(s?' '+s+' s':''):s+' s';}
 function words(t){return t.trim().split(/\s+/).filter(function(w){return /[\p{L}\p{N}]/u.test(w);}).length;}
 
+function encData(o){var b=new TextEncoder().encode(JSON.stringify(o)),bin='';for(var i=0;i<b.length;i++)bin+=String.fromCharCode(b[i]);return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');}
+function decData(t){t=t.replace(/-/g,'+').replace(/_/g,'/');while(t.length%4)t+='=';var bin=atob(t),b=new Uint8Array(bin.length);for(var i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);return JSON.parse(new TextDecoder().decode(b));}
+var imported=false;
 var cfg=(function(){
   var o={};
   try{var s=localStorage.getItem(KEY);if(s)o=JSON.parse(s)||{};}catch(e){}
@@ -311,6 +318,17 @@ var cfg=(function(){
   c.fs=clamp(c.fs,20,72,34);c.mirror=!!c.mirror;c.beep=!!c.beep;c.full=c.full!==false;
   if(typeof c.script!=='string'||!c.script.trim())c.script=ORIGINAL;
   if(typeof c.script2!=='string'||!c.script2.trim())c.script2=variant(c.script);
+  try{
+    var h=location.hash;
+    if(h.indexOf('#r=')===0){
+      var d=decData(h.slice(3));
+      if(d&&typeof d.s1==='string'&&d.s1.trim()){
+        c.script=d.s1;c.script2=(typeof d.s2==='string'&&d.s2.trim())?d.s2:variant(d.s1);imported=true;
+        try{localStorage.setItem(KEY,JSON.stringify(c));}catch(e){}
+      }
+      history.replaceState(null,'',location.pathname+location.search);
+    }
+  }catch(e){}
   return c;
 })();
 function save(){try{localStorage.setItem(KEY,JSON.stringify(cfg));}catch(e){}}
@@ -355,6 +373,14 @@ Object.keys(limits).forEach(function(k){
 });
 $('script').addEventListener('input',function(){cfg.script=$('script').value;save();renderPlan();});
 $('script2').addEventListener('input',function(){cfg.script2=$('script2').value;save();renderPlan();});
+if(imported)$('linkMsg').textContent='Roteiros carregados do link.';
+$('shareLink').addEventListener('click',function(){
+  var url=location.origin+location.pathname+'#r='+encData({s1:cfg.script,s2:cfg.script2});
+  if(location.protocol==='file:')url=location.href.split('#')[0]+'#r='+encData({s1:cfg.script,s2:cfg.script2});
+  function done(){$('linkMsg').textContent='Link copiado! Envie para o celular.';}
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(url).then(done,function(){window.prompt('Copie o link:',url);});}
+  else window.prompt('Copie o link:',url);
+});
 $('copyTo2').addEventListener('click',function(){cfg.script2=variant(cfg.script);save();syncInputs();renderPlan();});
 $('resetScript').addEventListener('click',function(){cfg.script=ORIGINAL;cfg.script2=variant(ORIGINAL);save();syncInputs();renderPlan();});
 $('mirror').addEventListener('change',function(){cfg.mirror=$('mirror').checked;save();});
